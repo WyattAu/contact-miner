@@ -261,6 +261,7 @@ name = "contact-miner"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "crypto-primitives",
  "dashmap",
  "outreachkit",
  "rand",
@@ -355,6 +356,10 @@ dependencies = [
  "generic-array",
  "typenum",
 ]
+
+[[package]]
+name = "crypto-primitives"
+version = "0.1.0"
 
 [[package]]
 name = "dashmap"

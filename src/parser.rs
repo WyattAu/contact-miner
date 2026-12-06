@@ -169,9 +169,19 @@ impl HtmlParser {
     fn raw_result_for(&self, url: &str, html: &str) -> Option<SearchResult> {
         let lower = url.to_lowercase();
         let internal = [
-            "bing.com", "microsoft", "msn.com", "brave.com", "google.com",
-            "yandex", "ecosia.org", "startpage", "swisscows", "qwant",
-            "mojeek", "w3.org", "schema.org",
+            "bing.com",
+            "microsoft",
+            "msn.com",
+            "brave.com",
+            "google.com",
+            "yandex",
+            "ecosia.org",
+            "startpage",
+            "swisscows",
+            "qwant",
+            "mojeek",
+            "w3.org",
+            "schema.org",
         ];
         if internal.iter().any(|i| lower.contains(i)) {
             return None;
@@ -643,35 +653,19 @@ fn extract_ig_username(url: &str) -> Option<String> {
     None
 }
 
-
-/// Base64url decode (standard alphabet, no padding) — for Bing's
-/// `/ck/a?...&u=a1<base64url>` organic-link redirects. Hand-rolled to keep
-/// the dependency tree lean.
+/// Base64url decode (URL-safe alphabet, padding tolerated, strict) — for
+/// Bing's `/ck/a?...&u=a1<base64url>` organic-link redirects. Decoding is
+/// single-sourced from crypto-primitives (survey 2026-12-04); the local
+/// pre-check keeps this site's reject-invalid-input contract, which the
+/// shared decoder (cryptopals-tolerant) does not enforce.
 fn decode_base64url(input: &str) -> Option<String> {
-    fn val(b: u8) -> Option<u32> {
-        match b {
-            b'A'..=b'Z' => Some((b - b'A') as u32),
-            b'a'..=b'z' => Some((b - b'a' + 26) as u32),
-            b'0'..=b'9' => Some((b - b'0' + 52) as u32),
-            b'-' => Some(62),
-            b'_' => Some(63),
-            _ => None,
-        }
+    if !input
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'=')
+    {
+        return None;
     }
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len() / 4 * 3 + 3);
-    let mut buf: u32 = 0;
-    let mut bits = 0u32;
-    for &b in bytes {
-        let v = val(b)?;
-        buf = (buf << 6) | v;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((buf >> bits) & 0xFF) as u8);
-        }
-    }
-    String::from_utf8(out).ok()
+    String::from_utf8(crypto_primitives::base64::base64_decode(input)).ok()
 }
 
 #[cfg(test)]
@@ -711,7 +705,9 @@ mod iter54_backport_tests {
         // outreachkit iter 40 vector: key 0x37, "hello@jeffnippard.com".
         let href = r#"<a href="/cdn-cgi/l/email-protection#375f525b5b58775d525151595e47475645531954585a">x</a>"#;
         let parser = HtmlParser::new();
-        assert!(parser.extract_emails(href).contains(&"hello@jeffnippard.com".to_string()));
+        assert!(parser
+            .extract_emails(href)
+            .contains(&"hello@jeffnippard.com".to_string()));
     }
 
     #[test]
@@ -735,7 +731,8 @@ mod raw_results_tests {
         let parser = HtmlParser::new();
         let raw = parser.parse_raw_results(html);
         assert!(
-            raw.iter().any(|r| r.url.contains("unitestudents.com/glasgow")),
+            raw.iter()
+                .any(|r| r.url.contains("unitestudents.com/glasgow")),
             "redirect target must surface: {raw:?}"
         );
     }
@@ -747,8 +744,14 @@ mod raw_results_tests {
         let parser = HtmlParser::new();
         let raw = parser.parse_raw_results(html);
         let urls: Vec<&str> = raw.iter().map(|r| r.url.as_str()).collect();
-        assert!(urls.contains(&"https://pbsanews.co.uk/category/pbsa"), "{urls:?}");
-        assert!(urls.contains(&"https://www.knightfrank.co.uk/research/article"), "{urls:?}");
+        assert!(
+            urls.contains(&"https://pbsanews.co.uk/category/pbsa"),
+            "{urls:?}"
+        );
+        assert!(
+            urls.contains(&"https://www.knightfrank.co.uk/research/article"),
+            "{urls:?}"
+        );
     }
 
     #[test]
@@ -759,8 +762,14 @@ mod raw_results_tests {
         let parser = HtmlParser::new();
         let raw = parser.parse_raw_results(html);
         let urls: Vec<&str> = raw.iter().map(|r| r.url.as_str()).collect();
-        assert!(urls.contains(&"https://www.unitestudents.com/glasgow"), "{urls:?}");
-        assert!(urls.contains(&"https://www.studentroost.co.uk/contact"), "{urls:?}");
+        assert!(
+            urls.contains(&"https://www.unitestudents.com/glasgow"),
+            "{urls:?}"
+        );
+        assert!(
+            urls.contains(&"https://www.studentroost.co.uk/contact"),
+            "{urls:?}"
+        );
         assert!(!urls.iter().any(|u| u.contains("bing.com")));
     }
 }
